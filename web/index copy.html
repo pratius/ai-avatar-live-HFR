@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Avatar (LivePortrait + Local TTS)</title>
+  <style>
+    /* (same styling as before, unchanged for brevity) */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 10px;
+      font-size: 2.5em;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      text-align: center;
+      color: #666;
+      margin-bottom: 40px;
+    }
+    .form-section { margin-bottom: 40px; }
+    .avatar-section {
+      display: flex;
+      gap: 40px;
+      margin-bottom: 30px;
+      align-items: flex-start;
+    }
+    @media (max-width: 768px) {
+      .avatar-section {
+        flex-direction: column;
+        gap: 20px;
+      }
+    }
+    .avatar-upload {
+      flex: 1;
+      border: 3px dashed #ddd;
+      border-radius: 15px;
+      padding: 30px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: linear-gradient(to bottom, transparent, #f8f9ff);
+    }
+    .avatar-upload:hover {
+      border-color: #667eea;
+      background: linear-gradient(to bottom, rgba(102,126,234,0.05), #f0f4ff);
+      transform: translateY(-2px);
+    }
+    .avatar-upload-icon {
+      font-size: 3em;
+      margin-bottom: 15px;
+      opacity: 0.7;
+    }
+    .avatar-preview {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #avatarPreview {
+      width: 100%;
+      max-width: 300px;
+      height: 300px;
+      object-fit: cover;
+      border-radius: 15px;
+      border: 3px solid #e5e7eb;
+      display: none;
+      margin-bottom: 15px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+    }
+    .default-avatar-note {
+      text-align: center;
+      color: #666;
+      font-size: 0.9em;
+      padding: 20px;
+      background: #f9fafb;
+      border-radius: 10px;
+      border: 2px dashed #d1d5db;
+    }
+    .default-avatar-note img {
+      max-width: 150px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      border: 2px solid #e5e7eb;
+    }
+    .text-section { margin-bottom: 30px; }
+    textarea {
+      width: 100%;
+      padding: 20px;
+      border: 2px solid #ddd;
+      border-radius: 15px;
+      font-size: 16px;
+      font-family: inherit;
+      min-height: 120px;
+      resize: vertical;
+      transition: all 0.3s;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102,126,234,0.1);
+    }
+    .voice-section { margin-bottom: 30px; }
+    .voice-options {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .voice-btn {
+      padding: 12px;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      background: white;
+      cursor: pointer;
+      transition: all 0.3s;
+      text-align: center;
+      font-weight: 500;
+    }
+    .voice-btn:hover {
+      border-color: #667eea;
+      transform: translateY(-2px);
+    }
+    .voice-btn.active {
+      background: #667eea;
+      color: white;
+      border-color: #667eea;
+    }
+    .generate-btn {
+      width: 100%;
+      padding: 20px;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+      color: white;
+      border: none;
+      border-radius: 15px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .generate-btn:hover:not(:disabled) {
+      transform: translateY(-3px);
+      box-shadow: 0 15px 30px rgba(102,126,234,0.3);
+    }
+    .generate-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 30px;
+      background: #f9fafb;
+      border-radius: 15px;
+      margin: 20px 0;
+    }
+    .spinner {
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid #667eea;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .result-section {
+      margin-top: 40px;
+      display: none;
+    }
+    .result-section h2 {
+      margin-bottom: 20px;
+      color: #333;
+      text-align: center;
+    }
+    video {
+      width: 100%;
+      border-radius: 15px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+      background: black;
+    }
+    .video-controls {
+      display: flex;
+      gap: 10px;
+      margin-top: 15px;
+      justify-content: center;
+    }
+    .control-btn {
+      padding: 10px 20px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .control-btn:hover {
+      background: #5a6fd8;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      padding: 15px 20px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+      display: none;
+      align-items: center;
+      gap: 15px;
+      z-index: 1000;
+      animation: slideIn 0.3s ease;
+      max-width: 400px;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(100%); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .toast.success { border-left: 4px solid #10b981; }
+    .toast.error   { border-left: 4px solid #ef4444; }
+    .toast-icon    { font-size: 1.5em; }
+    .toast.success .toast-icon { color: #10b981; }
+    .toast.error .toast-icon   { color: #ef4444; }
+    .close-toast {
+      background: none;
+      border: none;
+      font-size: 1.2em;
+      cursor: pointer;
+      color: #666;
+    }
+    .features {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 40px;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+    .feature {
+      text-align: center;
+      padding: 15px;
+      min-width: 150px;
+    }
+    .feature-icon { font-size: 2em; margin-bottom: 10px; }
+    .feature-text { color: #666; font-size: 0.9em; }
+  </style>
+  <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <div class="container">
+    <h1><i class="fas fa-robot"></i> AI Avatar (LivePortrait Local)</h1>
+    <p class="subtitle">Generate realistic talking avatars with local TTS (English & Arabic)</p>
+    
+    <div class="form-section">
+      <div class="avatar-section">
+        <div class="avatar-upload" onclick="document.getElementById('avatarInput').click()">
+          <div class="avatar-upload-icon">
+            <i class="fas fa-cloud-upload-alt"></i>
+          </div>
+          <h3>Upload Avatar Image</h3>
+          <p>Click or drag & drop a clear face photo (JPG, PNG)</p>
+          <p style="color: #666; font-size: 0.9em; margin-top: 10px;">
+            <i class="fas fa-info-circle"></i> If no image is uploaded, the default LivePortrait avatar (s9.jpg) will be used.
+          </p>
+          <input type="file" id="avatarInput" accept="image/*" style="display: none;">
+        </div>
+        
+        <div class="avatar-preview">
+          <img id="avatarPreview" alt="Avatar Preview">
+          <div class="default-avatar-note" id="defaultAvatarNote">
+            <img src="http://127.0.0.1:8000/static/default-avatar.jpg" 
+                 alt="Default Avatar" 
+                 onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTUwIiBoZWlnaHQ9IjE1MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTUwIiBoZWlnaHQ9IjE1MCIgZmlsbD0iI2YzZjRmNiIvPjx0ZXh0IHg9Ijc1IiB5PSI3NSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE0IiBmaWxsPSIjOTk5IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSI+QXZhdGFyPC90ZXh0Pjwvc3ZnPg=='">
+            <p>Default LivePortrait source image (s9.jpg) will be used if you don't upload.</p>
+          </div>
+        </div>
+      </div>
+      
+      <div class="text-section">
+        <label for="textInput"><strong><i class="fas fa-comment-dots"></i> What should the avatar say?</strong></label>
+        <textarea id="textInput" placeholder="Type your message here in English or Arabic..."></textarea>
+      </div>
+      
+      <div class="voice-section">
+        <label><strong><i class="fas fa-microphone"></i> Language / Voice Selection (Piper)</strong></label>
+        <div class="voice-options" id="voiceOptions"></div>
+      </div>
+      
+      <button class="generate-btn" id="generateBtn" onclick="generateAvatar()">
+        <i class="fas fa-play-circle"></i>
+        <span>Generate Talking Avatar</span>
+      </button>
+      
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <h3>Creating Your Avatar...</h3>
+        <p id="loadingText">This usually takes a few seconds. Please wait...</p>
+        <div class="progress" style="margin-top: 20px; color: #666; font-size: 0.9em;">
+          <span id="progressText">Initializing...</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="result-section" id="resultSection">
+      <h2><i class="fas fa-film"></i> Your Generated Avatar</h2>
+      <!-- preload added -->
+      <video id="resultVideo" controls preload="auto">
+        Your browser does not support the video tag.
+      </video>
+      <div class="video-controls">
+        <button class="control-btn" onclick="downloadVideo()">
+          <i class="fas fa-download"></i> Download Video
+        </button>
+        <button class="control-btn" onclick="shareVideo()">
+          <i class="fas fa-share"></i> Share
+        </button>
+        <button class="control-btn" onclick="generateAgain()">
+          <i class="fas fa-redo"></i> Generate Another
+        </button>
+      </div>
+    </div>
+    
+    <div class="features">
+      <div class="feature">
+        <div class="feature-icon">🤖</div>
+        <div class="feature-text">LivePortrait Face Animation (local)</div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🎙️</div>
+        <div class="feature-text">Piper TTS (English & Arabic)</div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🖼️</div>
+        <div class="feature-text">Custom Avatar Upload</div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">⚡</div>
+        <div class="feature-text">End-to-end on your M4 Mac</div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="toast" id="toast">
+    <div class="toast-icon">
+      <i class="fas fa-check-circle" id="toastIcon"></i>
+    </div>
+    <div class="toast-content">
+      <div class="toast-title" id="toastTitle">Success!</div>
+      <div class="toast-message" id="toastMessage">Avatar generated successfully</div>
+    </div>
+    <button class="close-toast" onclick="hideToast()">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+  
+  <script>
+    const API_URL = "http://127.0.0.1:8000";
+    let currentVideoUrl = null;
+    let isGenerating = false;
+    
+    const voices = [
+      { id: "en", name: "English (Piper)", flag: "🇬🇧" },
+      { id: "ar", name: "Arabic (Piper)", flag: "🇦🇪" },
+    ];
+    
+    const avatarInput = document.getElementById('avatarInput');
+    const avatarPreview = document.getElementById('avatarPreview');
+    const defaultAvatarNote = document.getElementById('defaultAvatarNote');
+    const textInput = document.getElementById('textInput');
+    const voiceOptions = document.getElementById('voiceOptions');
+    const generateBtn = document.getElementById('generateBtn');
+    const loading = document.getElementById('loading');
+    const loadingText = document.getElementById('loadingText');
+    const progressText = document.getElementById('progressText');
+    const resultSection = document.getElementById('resultSection');
+    const resultVideo = document.getElementById('resultVideo');
+    const toast = document.getElementById('toast');
+    const toastTitle = document.getElementById('toastTitle');
+    const toastMessage = document.getElementById('toastMessage');
+    const toastIcon = document.getElementById('toastIcon');
+    
+    function init() {
+      voices.forEach((voice, index) => {
+        const button = document.createElement('div');
+        button.className = `voice-btn ${index === 0 ? 'active' : ''}`;
+        button.innerHTML = `
+          <div style="font-size: 1.2em;">${voice.flag}</div>
+          <div>${voice.name}</div>
+        `;
+        button.dataset.voiceId = voice.id;
+        button.onclick = () => selectVoice(voice.id);
+        voiceOptions.appendChild(button);
+      });
+      
+      avatarInput.addEventListener('change', handleAvatarUpload);
+      
+      const uploadArea = document.querySelector('.avatar-upload');
+      uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.style.borderColor = '#667eea';
+        uploadArea.style.background = 'linear-gradient(to bottom, rgba(102,126,234,0.1), #f0f4ff)';
+      });
+      uploadArea.addEventListener('dragleave', () => {
+        uploadArea.style.borderColor = '#ddd';
+        uploadArea.style.background = 'linear-gradient(to bottom, transparent, #f8f9ff)';
+      });
+      uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.style.borderColor = '#ddd';
+        uploadArea.style.background = 'linear-gradient(to bottom, transparent, #f8f9ff)';
+        const files = e.dataTransfer.files;
+        if (files.length > 0 && files[0].type.startsWith('image/')) {
+          avatarInput.files = files;
+          handleAvatarUpload({ target: { files: files } });
+        }
+      });
+      
+      checkServerHealth();
+    }
+    
+    function handleAvatarUpload(e) {
+      const file = e.target.files[0];
+      if (file) {
+        if (!file.type.match('image/jpeg') && !file.type.match('image/png')) {
+          showToast('Please upload a JPG or PNG image', 'error');
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          showToast('Image size should be less than 5MB', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          avatarPreview.src = ev.target.result;
+          avatarPreview.style.display = 'block';
+          defaultAvatarNote.style.display = 'none';
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+    
+    function selectVoice(voiceId) {
+      document.querySelectorAll('.voice-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.voiceId === voiceId);
+      });
+    }
+    
+    function getSelectedLanguage() {
+      const activeBtn = document.querySelector('.voice-btn.active');
+      return activeBtn ? activeBtn.dataset.voiceId : voices[0].id;
+    }
+    
+    async function checkServerHealth() {
+      try {
+        const response = await fetch(`${API_URL}/health`);
+        if (!response.ok) throw new Error();
+        console.log('Server is healthy');
+      } catch (err) {
+        console.warn('Server health check failed:', err);
+        showToast('Cannot connect to server. Make sure the API is running on port 8000.', 'error');
+      }
+    }
+    
+    async function generateAvatar() {
+      if (isGenerating) {
+        showToast('Please wait for current generation to complete', 'error');
+        return;
+      }
+      
+      const text = textInput.value.trim();
+      if (!text) {
+        showToast('Please enter some text for the avatar to say', 'error');
+        textInput.focus();
+        return;
+      }
+      if (text.length > 2000) {
+        showToast('Text is too long. Please keep it under 2000 characters.', 'error');
+        return;
+      }
+      
+      isGenerating = true;
+      generateBtn.disabled = true;
+      loading.style.display = 'block';
+      resultSection.style.display = 'none';
+      
+      const messages = [
+        "Preparing avatar...",
+        "Generating local TTS audio...",
+        "Running LivePortrait animation...",
+        "Rendering video...",
+        "Finalizing..."
+      ];
+      let messageIndex = 0;
+      const messageInterval = setInterval(() => {
+        if (messageIndex < messages.length) {
+          progressText.textContent = messages[messageIndex];
+          messageIndex++;
+        }
+      }, 2500);
+      
+      try {
+        const language = getSelectedLanguage(); // "en" or "ar"
+        loadingText.textContent = 'Generating avatar locally with Piper + LivePortrait...';
+        
+        const formData = new FormData();
+        formData.append('text', text);
+        formData.append('language', language);
+        formData.append('engine', 'sadtalker'); // or 'liveportrait'
+        if (avatarInput.files && avatarInput.files.length > 0) {
+          formData.append('avatar', avatarInput.files[0]);
+        }
+        
+        const response = await fetch(`${API_URL}/talk`, {
+          method: 'POST',
+          body: formData,
+        });
+        
+        clearInterval(messageInterval);
+        
+        if (!response.ok) {
+          let errorMessage = `Server error (${response.status})`;
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.detail || errorData.error || errorMessage;
+          } catch {
+            const errorText = await response.text();
+            if (errorText) errorMessage = errorText;
+          }
+          throw new Error(errorMessage);
+        }
+        
+        // response is JSON: { video_url: "/outputs/xxxx.mp4" }
+        const data = await response.json();
+        if (!data.video_url) {
+          throw new Error('No video_url returned from server');
+        }
+        
+        // cache-buster so the browser doesn't reuse an old file
+        currentVideoUrl = `${API_URL}${data.video_url}?t=${Date.now()}`;
+        console.log('Video URL:', currentVideoUrl);
+        
+        resultVideo.src = currentVideoUrl;
+        // make sure audio is enabled
+        resultVideo.muted = false;
+        resultVideo.volume = 1.0;
+        
+        loading.style.display = 'none';
+        resultSection.style.display = 'block';
+        
+        setTimeout(() => {
+          resultVideo.play().catch(err => {
+            console.warn('Autoplay blocked or error:', err);
+            showToast('Video ready. Click the play button to hear the audio.', 'error');
+          });
+        }, 300);
+        
+        showToast('Avatar generated successfully!', 'success');
+        resultSection.scrollIntoView({ behavior: 'smooth' });
+        
+      } catch (error) {
+        console.error('Generation error:', error);
+        showToast(`Error: ${error.message}`, 'error');
+        
+        if (error.message.includes('Failed to fetch')) {
+          showToast('Cannot connect to server. Make sure the API is running on port 8000.', 'error');
+        }
+      } finally {
+        clearInterval(messageInterval);
+        isGenerating = false;
+        generateBtn.disabled = false;
+        loading.style.display = 'none';
+      }
+    }
+    
+    function downloadVideo() {
+      if (!currentVideoUrl) {
+        showToast('No video available to download', 'error');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = currentVideoUrl;
+      a.download = `avatar_${Date.now()}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('Video download started', 'success');
+    }
+    
+    function shareVideo() {
+      if (!currentVideoUrl) {
+        showToast('No video available to share', 'error');
+        return;
+      }
+      if (navigator.share) {
+        navigator.share({
+          title: 'AI Avatar Video',
+          text: 'Check out this locally generated talking avatar!',
+          url: currentVideoUrl
+        }).catch(err => {
+          console.log('Share failed:', err);
+          copyToClipboard(currentVideoUrl);
+        });
+      } else {
+        copyToClipboard(currentVideoUrl);
+      }
+    }
+    
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('Link copied to clipboard!', 'success');
+      }).catch(err => {
+        console.error('Copy failed:', err);
+        showToast('Failed to copy to clipboard', 'error');
+      });
+    }
+    
+    function generateAgain() {
+      resultSection.style.display = 'none';
+      textInput.focus();
+      showToast('Ready to create another avatar!', 'success');
+    }
+    
+    function showToast(message, type) {
+      toastTitle.textContent = type === 'success' ? 'Success!' : 'Error!';
+      toastMessage.textContent = message;
+      toastIcon.className = type === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle';
+      toast.className = `toast ${type}`;
+      toast.style.display = 'flex';
+      setTimeout(hideToast, 5000);
+    }
+    
+    function hideToast() {
+      toast.style.display = 'none';
+    }
+    
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
